@@ -21,6 +21,7 @@ public abstract class Validator {
     private static final String MISSING_LOGICAL_ID = "MISSING_LOGICAL_ID";
     private static final String DUPLICATE_LOGICAL_ID = "DUPLICATE_LOGICAL_ID";
     private static final String INVALID_REQUIRED_FIELD_NAME = "INVALID_REQUIRED_FIELD_NAME";
+    private static final String EMPTY_REQUIRED_VALUE = "EMPTY_REQUIRED_VALUE";
     private static final String CYCLIC_DEPENDENCY = "CYCLIC_DEPENDENCY";
 
     /** DFS 중 현재 정점의 방문 상태. Map에 상태가 없으면 아직 방문하지 않은 정점이다. */
@@ -51,8 +52,8 @@ public abstract class Validator {
     /**
      * 모든 프로바이더에 적용되는 공통 규칙을 검증한다.
      *
-     * <p>kind와 logicalId, logicalId의 전체 고유성, 필수 필드 이름, dependency 순환을 검사한다. 서로 독립적인 오류는 중간에 멈추지 않고
-     * 모두 수집한다.
+     * <p>kind와 logicalId, logicalId의 전체 고유성, 필수 필드 이름과 값, dependency 순환을 검사한다. 서로 독립적인 오류는 중간에 멈추지
+     * 않고 모두 수집한다.
      *
      * @param desiredResources 검증할 최종 자원 상태 전체
      * @return 공통 규칙에서 발견한 위반 목록
@@ -65,7 +66,7 @@ public abstract class Validator {
         validateResourceIdentities(desiredResources, violations);
         Map<String, DesiredResourceState> resourcesById =
                 indexByLogicalId(desiredResources, violations);
-        validateRequiredFieldNames(desiredResources, violations);
+        validateRequiredFields(desiredResources, violations);
         validateNoDependencyCycles(resourcesById, violations);
 
         return new ValidationResult(violations);
@@ -132,10 +133,24 @@ public abstract class Validator {
         return resourcesById;
     }
 
-    private static void validateRequiredFieldNames(
+    /**
+     * 필수 필드의 이름과 값을 검사한다.
+     *
+     * <p>이름이 비어 있으면 {@code INVALID_REQUIRED_FIELD_NAME}, 값이 빈 문자열이거나 공백뿐이면 {@code
+     * EMPTY_REQUIRED_VALUE} 를 기록한다. {@code requiredFields} 는 순서가 없는 집합이라 이름순으로 정렬해 검사한다 — 같은 입력이면
+     * 위반 순서도 항상 같다.
+     *
+     * <p><b>키가 {@code config} 에 없는 필수 필드는 아직 판단하지 않는다.</b> 참조 필드는 이름 없이 {@code dependencies} 로 가서
+     * {@code config} 에 키가 없는 것이 정상이라, "값이 없음"과 구분할 수 없기 때문이다 (#54). 빈 리스트·빈 Map 을 빈 값으로 볼지도 보류다.
+     *
+     * @param desiredResources 검증할 최종 자원 상태 전체
+     * @param violations 발견한 위반을 덧붙일 목록
+     */
+    private static void validateRequiredFields(
             DesiredResources desiredResources, List<Violation> violations) {
         for (DesiredResourceState resource : desiredResources.resources()) {
-            for (String requiredField : resource.requiredFields()) {
+            List<String> requiredFields = resource.requiredFields().stream().sorted().toList();
+            for (String requiredField : requiredFields) {
                 if (requiredField.isBlank()) {
                     violations.add(
                             new Violation(
@@ -143,6 +158,16 @@ public abstract class Validator {
                                     resource.logicalId(),
                                     "requiredFields",
                                     "필수 필드 이름이 비어 있습니다"));
+                    continue;
+                }
+                if (resource.config().get(requiredField) instanceof String value
+                        && value.isBlank()) {
+                    violations.add(
+                            new Violation(
+                                    EMPTY_REQUIRED_VALUE,
+                                    resource.logicalId(),
+                                    requiredField,
+                                    "필수 필드 '" + requiredField + "' 의 값이 비어 있습니다"));
                 }
             }
         }

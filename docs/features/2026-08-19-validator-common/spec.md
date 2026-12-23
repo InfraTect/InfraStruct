@@ -24,6 +24,9 @@
 - validateCommon은 자기 자신을 dependency로 참조하는 자원의 Violation을 반환한다
 - validateCommon은 여러 자원을 거치는 dependency 순환의 Violation을 반환한다
 - validate는 common과 provider 검증을 단축 평가하지 않고 두 결과를 합친다
+- validateCommon은 필수 필드 값이 빈 문자열이거나 공백뿐이면 EMPTY_REQUIRED_VALUE Violation을 반환한다
+- validateCommon은 필수가 아닌 필드의 빈 문자열과 필수 필드의 0·false 값을 받아들인다
+- validateCommon은 config에 키가 없는 필수 필드를 아직 판단하지 않는다 (#54)
 
 ## 검증 대상 시그니처
 
@@ -102,8 +105,8 @@ private static final class TestValidator extends Validator {
 1. 빈 DesiredResources 허용 여부는 plan에서 유효로 결정했지만 현재 단위 테스트에 별도 행동으로
    등록하지 않았다. 정상 입력 행동에 보강하거나 구현 시 독립 테스트를 추가할 수 있다.
 2. dependency 대상 존재와 중복 참조는 dependency 모델 확정 후 행동으로 추가한다.
-3. 필수 필드의 실제 충족 여부는 필드 종류를 보존하고 dependency가 `fieldName`을 보존한 뒤
-   검증한다.
+3. 필수 필드의 실제 충족 여부 중 **빈 문자열·공백 값은 검증한다.** config에 키가 없는 경우(값 누락 또는
+   참조 필드)는 dependency가 `fieldName`을 보존한 뒤 검증한다 (#54). 빈 리스트·빈 Map을 빈 값으로 볼지는 보류다.
 4. 매크로 어노테이션 검증은 DesiredStateCreator 또는 BehaviorHandler의 spec에서 다룬다.
 5. Provider별 config와 Kind 호환성은 `validateProviderResource`의 spec에서 다룬다.
 6. 구체적인 violation code 목록은 각 검증 규칙을 추가할 때 확정한다.

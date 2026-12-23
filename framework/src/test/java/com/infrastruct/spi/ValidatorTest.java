@@ -166,6 +166,112 @@ class ValidatorTest {
     }
 
     @Test
+    void emptyRequiredFieldValueProducesViolation() {
+        DesiredResourceState resource =
+                resource(
+                        TEST_KIND,
+                        "vpc.main",
+                        Map.of("cidrBlock", ""),
+                        List.of(),
+                        Set.of("cidrBlock"));
+
+        ValidationResult result =
+                validator.validateOnlyCommon(new DesiredResources(List.of(resource)));
+
+        assertThat(result.violations())
+                .singleElement()
+                .satisfies(
+                        violation -> {
+                            assertThat(violation.code()).isEqualTo("EMPTY_REQUIRED_VALUE");
+                            assertThat(violation.logicalId()).isEqualTo("vpc.main");
+                            assertThat(violation.field()).isEqualTo("cidrBlock");
+                            assertThat(violation.message()).contains("필수 필드", "cidrBlock");
+                        });
+    }
+
+    @Test
+    void whitespaceOnlyRequiredFieldValueProducesViolation() {
+        DesiredResourceState resource =
+                resource(
+                        TEST_KIND,
+                        "vpc.main",
+                        Map.of("cidrBlock", "   "),
+                        List.of(),
+                        Set.of("cidrBlock"));
+
+        ValidationResult result =
+                validator.validateOnlyCommon(new DesiredResources(List.of(resource)));
+
+        assertThat(result.violations())
+                .extracting(Violation::code)
+                .containsExactly("EMPTY_REQUIRED_VALUE");
+    }
+
+    @Test
+    void emptyValueOfOptionalFieldIsAccepted() {
+        DesiredResourceState resource =
+                resource(
+                        TEST_KIND,
+                        "vpc.main",
+                        Map.of("cidrBlock", "10.0.0.0/16", "description", ""),
+                        List.of(),
+                        Set.of("cidrBlock"));
+
+        ValidationResult result =
+                validator.validateOnlyCommon(new DesiredResources(List.of(resource)));
+
+        assertThat(result.isValid()).isTrue();
+    }
+
+    @Test
+    void nonStringRequiredValuesAreAcceptedEvenWhenZeroOrFalse() {
+        DesiredResourceState resource =
+                resource(
+                        TEST_KIND,
+                        "server.web",
+                        Map.of("port", 0L, "publicIp", false),
+                        List.of(),
+                        Set.of("port", "publicIp"));
+
+        ValidationResult result =
+                validator.validateOnlyCommon(new DesiredResources(List.of(resource)));
+
+        assertThat(result.isValid()).isTrue();
+    }
+
+    /**
+     * 키가 없는 필수 필드는 아직 판단하지 않는다. 참조 필드는 이름 없이 dependencies 로 가서 config 에 키가 없는 것이 정상이기 때문이다 (#54).
+     */
+    @Test
+    void requiredFieldMissingFromConfigIsNotJudgedYet() {
+        DesiredResourceState resource =
+                resource(TEST_KIND, "subnet.main", Map.of(), List.of("vpc.main"), Set.of("vpc"));
+
+        ValidationResult result =
+                validator.validateOnlyCommon(new DesiredResources(List.of(resource)));
+
+        assertThat(result.isValid()).isTrue();
+    }
+
+    @Test
+    void everyEmptyRequiredFieldOfOneResourceIsReported() {
+        DesiredResourceState resource =
+                resource(
+                        TEST_KIND,
+                        "vpc.main",
+                        Map.of("cidrBlock", "", "name", " "),
+                        List.of(),
+                        Set.of("cidrBlock", "name"));
+
+        ValidationResult result =
+                validator.validateOnlyCommon(new DesiredResources(List.of(resource)));
+
+        assertThat(result.violations())
+                .extracting(Violation::field)
+                .containsExactly("cidrBlock", "name");
+    }
+
+    @Test
     void acyclicDiamondGraphReturnsValidResult() {
         DesiredResourceState root = resource("root", List.of());
         DesiredResourceState left = resource("left", List.of("root"));
