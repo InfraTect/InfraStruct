@@ -192,13 +192,15 @@ class ValidatorEdgeCaseTest {
         }
 
         @Test
-        @DisplayName("[현재 동작] @Required 필드 값이 빈 문자열이어도 통과한다")
-        void emptyRequiredValueIsNotReported() {
+        @DisplayName("[해결 #58] @Required 필드 값이 빈 문자열이면 EMPTY_REQUIRED_VALUE 위반이다")
+        void emptyRequiredValueIsReported() {
             DesiredResourceState vpc =
                     new DesiredResourceState(
                             TEST_KIND, "vpc", Map.of("cidr", ""), List.of(), Set.of("cidr"));
 
-            assertThat(validator.validate(new DesiredResources(List.of(vpc))).isValid()).isTrue();
+            ValidationResult result = validator.validate(new DesiredResources(List.of(vpc)));
+
+            assertThat(codes(result)).containsExactly("EMPTY_REQUIRED_VALUE");
         }
 
         @Test
